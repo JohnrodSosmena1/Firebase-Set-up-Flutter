@@ -1,73 +1,74 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
-import 'demo_auth.dart';
-import 'login_screen.dart';
+class ProfilePage extends StatefulWidget {
+  final User user;
+  final FirebaseAuth? auth;
 
-class ProfilePage extends StatelessWidget {
-  final String username;
+  const ProfilePage({
+    super.key,
+    required this.user,
+    this.auth,
+  });
 
-  const ProfilePage({super.key, required this.username});
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
 
-  void logout(BuildContext context) {
-    DemoAuth.logout();
+class _ProfilePageState extends State<ProfilePage> {
+  bool signingOut = false;
 
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (context) => const LoginScreen()),
-      (route) => false,
-    );
+  Future<void> logout() async {
+    setState(() {
+      signingOut = true;
+    });
+    try {
+      final auth = widget.auth ?? FirebaseAuth.instance;
+      await auth.signOut();
+      // AuthGate automatically displays Login.
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to sign out. Please retry.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          signingOut = false;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Student Profile')),
+      appBar: AppBar(title: const Text('Profile')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
           const CircleAvatar(
             radius: 50,
-            backgroundColor: Colors.indigo,
-            child: Icon(Icons.person, size: 60, color: Colors.white),
-          ),
-          const SizedBox(height: 16),
-
-          const Text(
-            'James Bond',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-
-          Text('Logged in as: $username', textAlign: TextAlign.center),
-          const SizedBox(height: 24),
-
-          const Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(Icons.badge),
-                  title: Text('Student ID'),
-                  subtitle: Text('2026-00001'),
-                ),
-                ListTile(
-                  leading: Icon(Icons.school),
-                  title: Text('Course and Section'),
-                  subtitle: Text('BSIT'),
-                ),
-                ListTile(
-                  leading: Icon(Icons.email),
-                  title: Text('Email'),
-                  subtitle: Text('student@example.com'),
-                ),
-              ],
-            ),
+            child: Icon(Icons.person, size: 60),
           ),
           const SizedBox(height: 24),
-
+          ListTile(
+            title: const Text('Email'),
+            subtitle: Text(widget.user.email ?? ''),
+          ),
+          ListTile(
+            title: const Text('Firebase UID'),
+            subtitle: SelectableText(widget.user.uid),
+          ),
+          const SizedBox(height: 24),
           ElevatedButton.icon(
-            onPressed: () => logout(context),
+            onPressed: signingOut ? null : logout,
             icon: const Icon(Icons.logout),
-            label: const Text('Logout'),
+            label: Text(
+              signingOut ? 'Signing out...' : 'Logout',
+            ),
           ),
         ],
       ),

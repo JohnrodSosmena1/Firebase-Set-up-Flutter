@@ -1,15 +1,22 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
 class ImageUploadPage extends StatefulWidget {
   final http.Client Function()? clientFactory;
+  final FirebaseAuth? auth;
+  final Future<void> Function(String uid, Map<String, dynamic> metadata)?
+      saveUploadMetadata;
 
   const ImageUploadPage({
     super.key,
     this.clientFactory,
+    this.auth,
+    this.saveUploadMetadata,
   });
 
   @override
@@ -89,6 +96,12 @@ class _ImageUploadPageState extends State<ImageUploadPage> {
       showMessage('Enter your Cloudinary Cloud Name first.');
       return;
     }
+    final auth = widget.auth ?? FirebaseAuth.instance;
+    final user = auth.currentUser;
+    if (user == null || user.isAnonymous) {
+      showMessage('Please log in before uploading.');
+      return;
+    }
     setState(() {
       uploading = true;
     });
@@ -122,11 +135,36 @@ class _ImageUploadPageState extends State<ImageUploadPage> {
       if (secureUrl is! String || secureUrl.isEmpty) {
         throw Exception('No image URL was returned.');
       }
+      if (auth.currentUser?.uid != user.uid) {
+        throw Exception('The account changed during upload.');
+      }
+      final metadata = <String, dynamic>{
+        'imageUrl': secureUrl,
+        'publicId': data['public_id'] as String,
+        'createdAt': FieldValue.serverTimestamp(),
+      };
+      try {
+        if (widget.saveUploadMetadata != null) {
+          await widget.saveUploadMetadata!(user.uid, metadata);
+        } else {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .collection('uploads')
+              .add(metadata);
+        }
+      } catch (_) {
+        throw Exception(
+          'The image reached Cloudinary, but its record '
+          'could not be saved in Firestore. '
+          'Check the database before uploading again.',
+        );
+      }
       if (!mounted) return;
       setState(() {
         uploadedUrl = secureUrl;
       });
-      showMessage('Image uploaded successfully!');
+      showMessage('Image uploaded and linked to your account!');
     } catch (error) {
       if (!mounted) return;
       showMessage(

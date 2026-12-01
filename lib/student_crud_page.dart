@@ -30,7 +30,7 @@ class _StudentCrudPageState extends State<StudentCrudPage> {
 
   void _initFirestore() {
     final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
+    if (user != null && !user.isAnonymous) {
       students = FirebaseFirestore.instance
           .collection('users')
           .doc(user.uid)
@@ -38,23 +38,20 @@ class _StudentCrudPageState extends State<StudentCrudPage> {
       studentStream = students!.snapshots();
       authError = false;
     } else {
+      students = null;
+      studentStream = null;
       authError = true;
     }
   }
 
-  Future<void> retryAuth() async {
-    try {
-      if (FirebaseAuth.instance.currentUser == null) {
-        await FirebaseAuth.instance.signInAnonymously();
-      }
-      setState(() {
-        _initFirestore();
-      });
-      if (!authError) {
-        showMessage('Connected to Firebase Authentication!');
-      }
-    } catch (e) {
-      showMessage('Auth failed: $e. Check Firebase Console (Step 3).');
+  void retryAuth() {
+    setState(() {
+      _initFirestore();
+    });
+    if (!authError) {
+      showMessage('Connected to Firebase Authentication!');
+    } else {
+      showMessage('Please sign in with an email and password account.');
     }
   }
 
@@ -231,16 +228,13 @@ class _StudentCrudPageState extends State<StudentCrudPage> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Anonymous Authentication Needed',
+                  'Email/Password Sign-In Required',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 12),
                 const Text(
-                  'Please enable Anonymous Authentication in the Firebase Console (Step 3):\n'
-                  '1. Open Firebase Console -> project tutorialdb-6701c\n'
-                  '2. Go to Authentication -> Sign-in method\n'
-                  '3. Enable Anonymous and click Save',
+                  'Please sign in with a registered Email/Password account to manage your student records.',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 24),

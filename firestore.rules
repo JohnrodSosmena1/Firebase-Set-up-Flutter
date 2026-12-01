@@ -1,0 +1,106 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: /users/{userId}/students/{studentId}
+// Document ID: Auto-generated or client-specified student ID
+// Fields:
+//   - name: string (required, 1..80 chars) - Student's full name
+//   - course: string (required, 1..80 chars) - Student's enrolled course
+//
+// Collection: /users/{userId}/uploads/{uploadId}
+// Document ID: Auto-generated or client-specified upload ID
+// Fields:
+//   - imageUrl: string (required, 1..2048 chars, must match https://res.cloudinary.com/...) - Cloudinary secure image URL
+//   - publicId: string (required, 1..255 chars) - Cloudinary public asset identifier
+//   - createdAt: timestamp (required, must equal request.time, immutable) - Server creation timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user's UID matches the path userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if the user owns the account and is not signed in anonymously
+    function ownsAccount(userId) {
+      return isOwner(userId) &&
+             request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // Validate required fields exist on incoming document data
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate document contains only allowed fields
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in both create and update)
+    // ===============================================================
+
+    function isValidStudent(data) {
+      return hasRequiredFields(data, ['name', 'course']) &&
+             hasOnlyAllowedFields(data, ['name', 'course']) &&
+             data.name is string &&
+             data.name.size() > 0 &&
+             data.name.size() <= 80 &&
+             data.course is string &&
+             data.course.size() > 0 &&
+             data.course.size() <= 80;
+    }
+
+    function isValidUpload(data) {
+      return hasRequiredFields(data, ['imageUrl', 'publicId', 'createdAt']) &&
+             hasOnlyAllowedFields(data, ['imageUrl', 'publicId', 'createdAt']) &&
+             data.imageUrl is string &&
+             data.imageUrl.size() > 0 &&
+             data.imageUrl.size() <= 2048 &&
+             data.imageUrl.matches('https://res[.]cloudinary[.]com/.*') &&
+             data.publicId is string &&
+             data.publicId.size() > 0 &&
+             data.publicId.size() <= 255 &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{userId}/students/{studentId} {
+      allow read, delete: if ownsAccount(userId);
+      allow create, update: if ownsAccount(userId) && isValidStudent(request.resource.data);
+    }
+
+    match /users/{userId}/uploads/{uploadId} {
+      allow read, delete: if ownsAccount(userId);
+      allow create: if ownsAccount(userId) && isValidUpload(request.resource.data);
+      allow update: if false;
+    }
+
+    // Default deny for all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
