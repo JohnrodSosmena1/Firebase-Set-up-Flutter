@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'image_upload_page.dart';
 import 'student_crud_page.dart';
 
 class DashboardPage extends StatelessWidget {
@@ -85,6 +86,18 @@ class DashboardPage extends StatelessWidget {
             },
             icon: const Icon(Icons.storage),
             label: const Text('Manage Student Records'),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (context) => const ImageUploadPage(),
+                ),
+              );
+            },
+            icon: const Icon(Icons.cloud_upload),
+            label: const Text('Upload Image'),
           ),
         ],
       ),
